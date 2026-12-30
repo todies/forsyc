@@ -276,7 +276,7 @@
       (q.zh ? '<p class="quote-zh">' + escapeHtml(q.zh) + '</p>' : '') +
       '<div class="quote-src">' + src.join(' · ') + '</div>' +
       (chips ? '<div class="quote-words">' + chips + '</div>' : '') +
-      '<div class="quote-nav"><span class="counter">第 ' + (state.quoteIndex + 1) + ' / ' + quotes.length + ' 句 · 左右滑动也能翻</span>' +
+      '<div class="quote-nav"><span class="counter">第 ' + (state.quoteIndex + 1) + ' / ' + quotes.length + ' 句 · 上下左右滑动都能翻</span>' +
       '<div class="quote-nav-btns">' +
       '<button class="btn ghost small-btn" data-action="quote-prev">‹ 上一句</button>' +
       '<button class="btn ghost small-btn" data-action="quote-random">随机</button>' +
@@ -688,7 +688,8 @@
 
   var touchStart = null;
   function onViewTouchStart(e) {
-    if (state.page !== 'home' || !e.touches || e.touches.length !== 1) { touchStart = null; return; }
+    if (state.page !== 'home' || !quotes.length || !e.touches || e.touches.length !== 1) { touchStart = null; return; }
+    if (!e.target || !e.target.closest || !e.target.closest('.quote-card')) { touchStart = null; return; }
     var t = e.touches[0];
     touchStart = { x: t.clientX, y: t.clientY };
   }
@@ -699,9 +700,27 @@
     var dx = t.clientX - touchStart.x;
     var dy = t.clientY - touchStart.y;
     touchStart = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
       if (dx < 0) state.quoteIndex = (state.quoteIndex + 1) % quotes.length;
       else state.quoteIndex = (state.quoteIndex - 1 + quotes.length) % quotes.length;
+      render();
+    } else if (Math.abs(dy) > 45 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+      /* 上滑看下一句，下滑回上一句，像刷卡片 */
+      if (dy < 0) state.quoteIndex = (state.quoteIndex + 1) % quotes.length;
+      else state.quoteIndex = (state.quoteIndex - 1 + quotes.length) % quotes.length;
+      render();
+    }
+  }
+
+  function onKeyDown(e) {
+    if (state.page !== 'home' || !quotes.length) return;
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      state.quoteIndex = (state.quoteIndex + 1) % quotes.length;
+      render();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      state.quoteIndex = (state.quoteIndex - 1 + quotes.length) % quotes.length;
       render();
     }
   }
@@ -763,6 +782,7 @@
     $('#view').addEventListener('input', onViewInput);
     $('#view').addEventListener('touchstart', onViewTouchStart, { passive: true });
     $('#view').addEventListener('touchend', onViewTouchEnd, { passive: true });
+    document.addEventListener('keydown', onKeyDown);
     initAuth();
 
     var user = '';
