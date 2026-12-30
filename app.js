@@ -387,10 +387,13 @@
     var plan = activePlan();
     var sub = '<div class="subtabs">' +
       '<button class="subtab' + (state.reviewSub === 'due' ? ' active' : '') + '" data-sub="due">复习</button>' +
-      '<button class="subtab' + (state.reviewSub === 'wrong' ? ' active' : '') + '" data-sub="wrong">错题本</button></div>';
+      '<button class="subtab' + (state.reviewSub === 'wrong' ? ' active' : '') + '" data-sub="wrong">错题本</button>' +
+      '<button class="subtab' + (state.reviewSub === 'memory' ? ' active' : '') + '" data-sub="memory">小妙招</button></div>';
     var body;
 
-    if (state.reviewSub === 'wrong') {
+    if (state.reviewSub === 'memory') {
+      body = mnemonicHTML();
+    } else if (state.reviewSub === 'wrong') {
       var ids = Object.keys(plan.wrong).filter(function (id) { return wordById(id); });
       if (!ids.length) {
         body = emptyHTML('📝', '错题本还是空的', '学习时点“不认识”的词会落在这里，复习答对后自动移出。');
