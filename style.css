@@ -418,6 +418,25 @@ textarea.mnem-input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rg
 .daily-panel .quote-ja { font-size: 21px; line-height: 1.9; }
 .daily-panel .quote-card { background: rgba(60, 107, 82, .05); border-color: rgba(60, 107, 82, .18); }
 .quote-speak-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+.quote-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px dashed var(--line);
+}
+.quote-nav .counter { font-size: 12px; color: var(--muted); }
+.quote-nav-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.quote-nav .btn { white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .quote-nav { flex-direction: column; align-items: stretch; }
+  .quote-nav .counter { text-align: center; }
+  .quote-nav-btns { justify-content: center; }
+}
 
 .entry-grid {
   display: grid;
