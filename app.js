@@ -329,7 +329,7 @@
 
   function renderSearch(view) {
     view.innerHTML = '<section class="panel"><div class="panel-head"><h2>查词</h2><p>汉字、假名、罗马音、中文都行。</p></div>' +
-      '<div class="search-box"><input id="search-input" placeholder="比如：勉強 / べんきょう / benkyou / 学习" value="' + escapeHtml(state.searchQuery) + '"></div>' +
+      '<div class="search-box"><input id="search-input" placeholder="比如：挨拶 / あいさつ / aisatsu / 问候" value="' + escapeHtml(state.searchQuery) + '"></div>' +
       '<div id="search-results"></div></section>';
     renderSearchResults();
   }
