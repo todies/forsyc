@@ -431,11 +431,27 @@ textarea.mnem-input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rg
 .quote-nav .counter { font-size: 12px; color: var(--muted); }
 .quote-nav-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .quote-nav .btn { white-space: nowrap; }
+.quote-card { touch-action: none; }
 
 @media (max-width: 560px) {
   .quote-nav { flex-direction: column; align-items: stretch; }
   .quote-nav .counter { text-align: center; }
   .quote-nav-btns { justify-content: center; }
+}
+
+@media (max-width: 560px) and (max-height: 760px) {
+  .app { padding-top: 10px; }
+  .topbar { padding-bottom: 8px; }
+  .daily-panel { padding: 14px; }
+  .daily-panel .panel-head { margin-bottom: 8px; }
+  .daily-panel .panel-head h2 { font-size: 18px; }
+  .daily-panel .panel-head p { display: none; }
+  .daily-panel .quote-card { padding: 12px 14px; }
+  .daily-panel .quote-ja { font-size: 18px; line-height: 1.7; }
+  .entry-grid { gap: 7px; margin-top: 12px; }
+  .entry { padding: 10px 14px; }
+  .entry strong { font-size: 18px; }
+  .home-note { margin-top: 10px; }
 }
 
 .entry-grid {
