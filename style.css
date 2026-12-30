@@ -266,6 +266,31 @@ ruby rt { font-size: .55em; color: var(--muted); font-weight: 400; }
   line-height: 1;
 }
 .btn.icon:hover { border-color: var(--green); }
+.top-btns { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+.like-btn { color: var(--muted); font-size: 18px; }
+.like-btn.liked { color: var(--red); border-color: var(--red); background: rgba(181, 74, 51, .08); }
+.like-btn:hover { border-color: var(--red); color: var(--red); }
+
+.fav-entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px dashed var(--line);
+  background: rgba(251, 248, 240, .6);
+  border-radius: 14px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+  transition: .15s;
+}
+.fav-entry:hover { border-color: var(--red); }
+.fav-entry .fav-title { font-size: 15px; }
+.fav-entry .fav-meta { font-size: 12px; color: var(--muted); }
+.quote-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
 /* ---------- lists (search / random / wrong / quotes) ---------- */
 .list { display: grid; gap: 10px; margin-top: 4px; }
