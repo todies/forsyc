@@ -1,5 +1,58 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>forsyc</title></head>
-<body><h1>forsyc</h1><p>日语 N3 学习站 · 建设中</p></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>forsyc · 日语 N3 学习站</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="login-screen" class="login-screen">
+  <div class="login-card">
+    <div class="seal big">ふ</div>
+    <h1>forsyc</h1>
+    <p class="sub">日语 N3 · 从认到听，一句一句来</p>
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" data-auth="login">登录</button>
+      <button type="button" class="auth-tab" data-auth="register">注册</button>
+    </div>
+    <form id="auth-form" autocomplete="off">
+      <label>用户名
+        <input id="auth-user" maxlength="12" required autocomplete="username" placeholder="2–12 个字符">
+      </label>
+      <label>密码
+        <input id="auth-pass" type="password" required autocomplete="current-password" placeholder="至少 4 位">
+      </label>
+      <p id="auth-msg" class="msg"></p>
+      <button class="btn primary wide" type="submit" id="auth-submit">登录</button>
+    </form>
+    <p class="fine">账号和进度保存在这台设备的浏览器里，换设备要重新注册。</p>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="brand">
+      <span class="seal small">ふ</span>
+      <strong>forsyc</strong>
+      <span class="tagline">日语 N3</span>
+    </div>
+    <div class="userbox">
+      <span id="hello"></span>
+      <button id="logout" class="btn ghost small-btn">退出</button>
+    </div>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <nav class="tabs" id="tabs"></nav>
+
+  <main id="view" class="view"></main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
 </html>
