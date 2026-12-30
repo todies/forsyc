@@ -33,7 +33,8 @@
     randomList: [],
     showRandom: false,
     planFormOpen: false,
-    extraLearn: false
+    extraLearn: false,
+    quoteIndex: null
   };
 
   function $(sel) { return document.querySelector(sel); }
@@ -247,9 +248,13 @@
 
   function dailyQuote() {
     if (!quotes.length) return null;
-    var d = new Date();
-    var dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
-    return quotes[((dayNum % quotes.length) + quotes.length) % quotes.length];
+    if (state.quoteIndex === null || state.quoteIndex === undefined) {
+      var d = new Date();
+      var dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+      state.quoteIndex = ((dayNum % quotes.length) + quotes.length) % quotes.length;
+    }
+    state.quoteIndex = ((state.quoteIndex % quotes.length) + quotes.length) % quotes.length;
+    return quotes[state.quoteIndex];
   }
 
   function dailyQuoteHTML() {
@@ -271,7 +276,13 @@
       (q.zh ? '<p class="quote-zh">' + escapeHtml(q.zh) + '</p>' : '') +
       '<div class="quote-src">' + src.join(' · ') + '</div>' +
       (chips ? '<div class="quote-words">' + chips + '</div>' : '') +
-      '<div class="quote-speak-row">' + speakBtn(q.ja) + '</div></div>';
+      '<div class="quote-nav"><span class="counter">第 ' + (state.quoteIndex + 1) + ' / ' + quotes.length + ' 句 · 左右滑动也能翻</span>' +
+      '<div class="quote-nav-btns">' +
+      '<button class="btn ghost small-btn" data-action="quote-prev">‹ 上一句</button>' +
+      '<button class="btn ghost small-btn" data-action="quote-random">随机</button>' +
+      speakBtn(q.ja) +
+      '<button class="btn primary small-btn" data-action="quote-next">下一句 ›</button>' +
+      '</div></div></div>';
   }
 
   function renderHome(view) {
@@ -531,6 +542,24 @@
 
     if (action === 'speak') { speak(btn.dataset.text || ''); return; }
 
+    if (action === 'quote-next') {
+      if (quotes.length) { state.quoteIndex = (state.quoteIndex + 1) % quotes.length; render(); }
+      return;
+    }
+    if (action === 'quote-prev') {
+      if (quotes.length) { state.quoteIndex = (state.quoteIndex - 1 + quotes.length) % quotes.length; render(); }
+      return;
+    }
+    if (action === 'quote-random') {
+      if (quotes.length > 1) {
+        var nq = state.quoteIndex;
+        while (nq === state.quoteIndex) nq = randInt(quotes.length);
+        state.quoteIndex = nq;
+        render();
+      }
+      return;
+    }
+
     if (action === 'learn-good' || action === 'learn-bad') {
       var id = btn.dataset.id;
       var good = action === 'learn-good';
@@ -654,6 +683,26 @@
     }
   }
 
+  var touchStart = null;
+  function onViewTouchStart(e) {
+    if (state.page !== 'home' || !e.touches || e.touches.length !== 1) { touchStart = null; return; }
+    var t = e.touches[0];
+    touchStart = { x: t.clientX, y: t.clientY };
+  }
+  function onViewTouchEnd(e) {
+    if (!touchStart || state.page !== 'home' || !quotes.length) { touchStart = null; return; }
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) { touchStart = null; return; }
+    var dx = t.clientX - touchStart.x;
+    var dy = t.clientY - touchStart.y;
+    touchStart = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      if (dx < 0) state.quoteIndex = (state.quoteIndex + 1) % quotes.length;
+      else state.quoteIndex = (state.quoteIndex - 1 + quotes.length) % quotes.length;
+      render();
+    }
+  }
+
   function onAuthSubmit(e) {
     e.preventDefault();
     var u = $('#auth-user').value.trim();
@@ -709,6 +758,8 @@
     $('#view').addEventListener('click', onViewClick);
     $('#view').addEventListener('change', onViewChange);
     $('#view').addEventListener('input', onViewInput);
+    $('#view').addEventListener('touchstart', onViewTouchStart, { passive: true });
+    $('#view').addEventListener('touchend', onViewTouchEnd, { passive: true });
     initAuth();
 
     var user = '';
