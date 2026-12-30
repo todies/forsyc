@@ -412,3 +412,140 @@ textarea.mnem-input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rg
   .word { font-size: 46px; }
   .example .ja { font-size: 16px; }
 }
+
+/* ---------- home / navigation ---------- */
+.daily-panel { padding-bottom: 18px; }
+.daily-panel .quote-ja { font-size: 21px; line-height: 1.9; }
+.daily-panel .quote-card { background: rgba(60, 107, 82, .05); border-color: rgba(60, 107, 82, .18); }
+.quote-speak-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+.entry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 18px 0 4px;
+}
+.entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 16px 16px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--green);
+  background: var(--paper-2);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+  transition: .15s;
+}
+.entry:hover { transform: translateY(-2px); border-color: var(--green); border-top-color: var(--green); }
+.entry.review { border-top-color: var(--gold); }
+.entry.search { border-top-color: var(--red); }
+.entry .e-icon { font-size: 21px; line-height: 1.2; }
+.entry strong {
+  font-size: 20px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  letter-spacing: .06em;
+}
+.entry em { font-style: normal; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+.home-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: 16px; line-height: 1.7; }
+
+.back-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.back-btn {
+  border: 1px solid var(--line);
+  background: rgba(251, 248, 240, .8);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  border-radius: 999px;
+  padding: 5px 13px;
+  cursor: pointer;
+}
+.back-btn:hover { color: var(--green-deep); border-color: var(--green); }
+.page-title {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  font-size: 21px;
+  letter-spacing: .05em;
+  margin: 0;
+}
+
+/* ---------- plan ---------- */
+.plan-bar {
+  border: 1px solid var(--line);
+  background: rgba(60, 107, 82, .05);
+  border-radius: 16px;
+  padding: 13px 15px;
+  margin-bottom: 16px;
+}
+.plan-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+.plan-row label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.plan-select {
+  font-family: inherit;
+  font-size: 15px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  max-width: 210px;
+}
+.plan-meta { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.plan-meta b { color: var(--ink); }
+.progress { height: 7px; border-radius: 999px; background: rgba(60, 107, 82, .13); margin-top: 8px; overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--green); border-radius: 999px; transition: width .3s; }
+.plan-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 11px; align-items: center; }
+.plan-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); align-items: center; }
+.plan-form input {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  min-width: 0;
+  outline: none;
+}
+.plan-form input:focus { border-color: var(--green); }
+.plan-form input#plan-name { flex: 1 1 140px; }
+.plan-form input#plan-daily { width: 84px; }
+.plan-form label { font-size: 12px; color: var(--muted); }
+
+/* ---------- sub tabs ---------- */
+.subtabs {
+  display: inline-flex;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px;
+  margin-bottom: 14px;
+}
+.subtab {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--muted);
+  padding: 6px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.subtab.active { background: var(--green); color: #fff; }
+
+.done-box { text-align: center; padding: 18px 10px 4px; }
+.random-toggle-btn { margin-top: 4px; }
+
+@media (max-width: 560px) {
+  .entry-grid { grid-template-columns: 1fr; gap: 9px; }
+  .entry { flex-direction: row; align-items: center; padding: 13px 15px; }
+  .entry .e-icon { font-size: 19px; margin-right: 2px; }
+  .entry em { margin-left: auto; text-align: right; }
+  .plan-select { max-width: 170px; }
+  .daily-panel .quote-ja { font-size: 19px; }
+}
