@@ -5,40 +5,35 @@
   var DAY = 86400000;
   var INTERVALS = [0, 1, 3, 7, 14, 30, 60];
   var POS_NAMES = {
-    n: '名词', 'n-suf': '名词后缀', 'n-pref': '名词前缀', 'n-adv': '名词性副词', 'n-t': '名词',
+    n: '名词', 'n-suf': '名词后缀', 'n-pref': '名词前缀', 'n-t': '名词',
     vs: 'サ变', vi: '自动词', vt: '他动词', v1: '一段动词', v5: '五段动词',
-    v5u: '五段动词', v5k: '五段动词', v5m: '五段动词', v5g: '五段动词',
+    v5r: '五段动词', v5u: '五段动词', v5k: '五段动词', v5m: '五段动词', v5g: '五段动词',
     v5t: '五段动词', v5s: '五段动词', v5b: '五段动词', v5n: '五段动词', 'v5aru': '五段动词',
-    'v5k-s': '五段动词', 'v2': '二段动词', 'v4': '四段动词',
+    'v5k-s': '五段动词', v2: '二段动词', v4: '四段动词',
     adj: '形容词', 'adj-i': '形容词', 'adj-na': '形容动词', 'adj-no': '连体词',
     'adj-t': '形容动词', adv: '副词', 'adv-to': '副词', conj: '接续词', pn: '代词',
-    num: '数词', ctr: '量词', pref: '前缀', suf: '后缀', 'aux': '助动词', 'aux-v': '助动词',
+    num: '数词', ctr: '量词', pref: '前缀', suf: '后缀', aux: '助动词', 'aux-v': '助动词',
     exp: '惯用语', int: '感叹词', misc: '其他'
   };
-
-  var TABS = [
-    ['learn', '学习'],
-    ['review', '复习'],
-    ['search', '查词'],
-    ['random', '随机一组'],
-    ['wrong', '错题本'],
-    ['mnemonic', '小妙招'],
-    ['quotes', '台词']
-  ];
 
   var vocab = [];
   var quotes = [];
   var state = {
-    tab: 'learn',
     user: null,
     prog: null,
     authMode: 'login',
+    page: 'home',
     learnWord: null,
     reviewWord: null,
     reviewRevealed: false,
-    randomList: [],
+    reviewSub: 'due',
+    searchSub: 'lookup',
+    searchQuery: '',
     mnemWord: null,
-    searchQuery: ''
+    randomList: [],
+    showRandom: false,
+    planFormOpen: false,
+    extraLearn: false
   };
 
   function $(sel) { return document.querySelector(sel); }
@@ -50,25 +45,19 @@
       if (!raw) return fallback;
       var parsed = JSON.parse(raw);
       return parsed === null ? fallback : parsed;
-    } catch (e) {
-      return fallback;
-    }
+    } catch (e) { return fallback; }
   }
-
   function saveJSON(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 存储满了就先不存 */ }
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
-
   function escapeHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-
   function ruby(s) {
     return escapeHtml(s).replace(/\{([^|{}]+)\|([^{}]+)\}/g, '<ruby>$1<rt>$2</rt></ruby>');
   }
-
   function hashPass(pass, salt) {
     var str = salt + '::' + pass + '::forsyc';
     var h = 2166136261;
@@ -78,16 +67,11 @@
     }
     return (h >>> 0).toString(16);
   }
-
   function wordById(id) {
     for (var i = 0; i < vocab.length; i++) if (vocab[i].id === id) return vocab[i];
     return null;
   }
-
-  function randInt(n) {
-    return Math.floor(Math.random() * n);
-  }
-
+  function randInt(n) { return Math.floor(Math.random() * n); }
   function toast(text) {
     var el = $('#toast');
     if (!el) return;
@@ -96,48 +80,93 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { el.classList.remove('show'); }, 1600);
   }
+  function todayStart() {
+    var d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  /* ---------------- progress & plans ---------------- */
+
+  function newPlan(id, name, dailyNew) {
+    return { id: id, name: name, dailyNew: dailyNew, createdAt: Date.now(), words: {}, wrong: {} };
+  }
 
   function progressFields(p) {
     if (!p || typeof p !== 'object') p = {};
-    if (!p.words) p.words = {};
-    if (!p.wrong) p.wrong = {};
+    if (!p.plans) {
+      var legacyWords = p.words || {};
+      var legacyWrong = p.wrong || {};
+      p.plans = { p0: { id: 'p0', name: '我的 N3 计划', dailyNew: 10, createdAt: Date.now(), words: legacyWords, wrong: legacyWrong } };
+      p.activePlan = 'p0';
+      delete p.words;
+      delete p.wrong;
+    }
     if (!p.notes) p.notes = {};
+    var ids = Object.keys(p.plans);
+    if (!ids.length) {
+      p.plans = { p0: newPlan('p0', '我的 N3 计划', 10) };
+      p.activePlan = 'p0';
+      ids = ['p0'];
+    }
+    ids.forEach(function (id) {
+      var pl = p.plans[id];
+      if (!pl.words) pl.words = {};
+      if (!pl.wrong) pl.wrong = {};
+      if (!pl.dailyNew) pl.dailyNew = 10;
+      if (!pl.name) pl.name = '计划';
+      if (!pl.id) pl.id = id;
+    });
+    if (!p.activePlan || !p.plans[p.activePlan]) p.activePlan = ids[0];
     return p;
   }
 
-  function getWordState(id) {
-    return state.prog.words[id] || { seen: 0, level: 0, due: 0, wrong: 0 };
-  }
-
+  function activePlan() { return state.prog.plans[state.prog.activePlan]; }
   function saveProg() { saveJSON('forsyc.prog.' + state.user, state.prog); }
 
   function recordReview(id, q) {
+    var plan = activePlan();
     var now = Date.now();
-    var s = state.prog.words[id] || { seen: 0, level: 0, due: 0, wrong: 0 };
+    var s = plan.words[id] || { seen: 0, level: 0, due: 0, wrong: 0 };
+    if (s.seen === 0 || !s.first) s.first = now;
     s.seen += 1;
     if (q === 0) {
       s.level = 0;
       s.due = now;
       s.wrong += 1;
-      state.prog.wrong[id] = true;
+      plan.wrong[id] = true;
     } else {
       s.level = Math.min((s.level || 0) + (q === 2 ? 2 : 1), 6);
       s.due = now + INTERVALS[s.level] * DAY;
-      delete state.prog.wrong[id];
+      delete plan.wrong[id];
     }
-    state.prog.words[id] = s;
+    plan.words[id] = s;
     saveProg();
   }
 
   function dueIds() {
+    var plan = activePlan();
     var now = Date.now();
     var ids = [];
-    for (var id in state.prog.words) {
-      var s = state.prog.words[id];
+    for (var id in plan.words) {
+      var s = plan.words[id];
       if (s && s.seen > 0 && (s.due || 0) <= now) ids.push(id);
     }
     return ids;
   }
+
+  function countSeen(plan) {
+    var n = 0;
+    for (var id in plan.words) if (plan.words[id].seen > 0) n += 1;
+    return n;
+  }
+  function countTodayNew(plan) {
+    var start = todayStart();
+    var n = 0;
+    for (var id in plan.words) if (plan.words[id].first && plan.words[id].first >= start) n += 1;
+    return n;
+  }
+
+  /* ---------------- audio & ui bits ---------------- */
 
   function speak(text) {
     if (!('speechSynthesis' in window)) { toast('这个浏览器不支持朗读'); return; }
@@ -151,28 +180,21 @@
         if (vs[i].lang && vs[i].lang.toLowerCase().indexOf('ja') === 0) { u.voice = vs[i]; break; }
       }
       window.speechSynthesis.speak(u);
-    } catch (e) {
-      toast('朗读失败了');
-    }
+    } catch (e) { toast('朗读失败了'); }
   }
 
   function emptyHTML(emoji, title, text) {
     return '<div class="empty"><span class="big-emoji">' + emoji + '</span><strong>' + title + '</strong>' + escapeHtml(text) + '</div>';
   }
-
   function speakBtn(text) {
     return '<button class="btn icon" data-action="speak" data-text="' + escapeHtml(text) + '" aria-label="朗读" title="朗读">🔊</button>';
   }
-
   function posHTML(w) {
     var pos = w.pos || [];
     var out = '';
-    for (var i = 0; i < pos.length && i < 3; i++) {
-      out += '<span class="pos">' + escapeHtml(POS_NAMES[pos[i]] || pos[i]) + '</span>';
-    }
+    for (var i = 0; i < pos.length && i < 3; i++) out += '<span class="pos">' + escapeHtml(POS_NAMES[pos[i]] || pos[i]) + '</span>';
     return out ? '<div class="pos-row">' + out + '</div>' : '';
   }
-
   function examplesHTML(w) {
     var exs = w.examples || [];
     var out = '';
@@ -183,7 +205,6 @@
     }
     return out ? '<div class="examples">' + out + '</div>' : '';
   }
-
   function wordCardHTML(w, footer) {
     var zh = (w.zh || []).join('；');
     var en = (w.en || []).join('; ');
@@ -194,117 +215,223 @@
       (en ? '<span class="en">' + escapeHtml(en) + '</span>' : '') + '</div>' +
       posHTML(w) + examplesHTML(w) + (footer || '') + '</article>';
   }
-
-  /* ---------------- stats & tabs ---------------- */
-
-  function updateStats() {
-    var el = $('#stats');
-    if (!el || !state.prog) return;
-    var learned = 0, due = 0;
-    for (var id in state.prog.words) {
-      if (state.prog.words[id].seen > 0) learned += 1;
-    }
-    due = dueIds().length;
-    var wrongCount = Object.keys(state.prog.wrong).length;
-    el.innerHTML =
-      '<div class="stat"><b>' + learned + '</b>已学</div>' +
-      '<div class="stat"><b>' + due + '</b>待复习</div>' +
-      '<div class="stat"><b>' + wrongCount + '</b>错题</div>' +
-      '<div class="stat"><b>' + vocab.length + '</b>N3 词库</div>';
+  function itemHTML(w, extra) {
+    var zh = (w.zh || []).join('；');
+    return '<div class="item"><div class="item-main">' +
+      '<span class="item-word">' + escapeHtml(w.word) + '</span>' +
+      '<span class="item-reading">' + escapeHtml(w.reading) + '</span>' +
+      '<div class="item-zh">' + escapeHtml(zh) + '</div>' +
+      ((w.en && w.en.length) ? '<div class="item-en">' + escapeHtml(w.en.join('; ')) + '</div>' : '') +
+      '</div><div class="item-actions">' + (extra || '') + speakBtn(w.word) + '</div></div>';
   }
 
-  function renderTabs() {
-    var nav = $('#tabs');
-    nav.innerHTML = TABS.map(function (t) {
-      return '<button class="tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
-    }).join('');
-    nav.addEventListener('click', function (e) {
-      var b = e.target.closest('.tab');
-      if (!b) return;
-      state.tab = b.dataset.tab;
-      render();
-    });
-  }
+  /* ---------------- router ---------------- */
 
   function render() {
-    $$('.tab').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.tab === state.tab);
-    });
-    updateStats();
     var view = $('#view');
     if (!vocab.length) {
       view.innerHTML = '<section class="panel">' + emptyHTML('📚', '词库还没加载出来', '刷新一下试试，或者过一会儿再来。') + '</section>';
       return;
     }
-    if (state.tab === 'learn') renderLearn(view);
-    else if (state.tab === 'review') renderReview(view);
-    else if (state.tab === 'search') renderSearch(view);
-    else if (state.tab === 'random') renderRandom(view);
-    else if (state.tab === 'wrong') renderWrong(view);
-    else if (state.tab === 'mnemonic') renderMnemonic(view);
-    else if (state.tab === 'quotes') renderQuotes(view);
+    if (state.page === 'home') renderHome(view);
+    else if (state.page === 'learn') renderLearn(view);
+    else if (state.page === 'review') renderReview(view);
+    else if (state.page === 'search') renderSearch(view);
+  }
+
+  function backRow(title) {
+    return '<div class="back-row"><button class="back-btn" data-nav="home">← 首页</button><span class="page-title">' + title + '</span></div>';
+  }
+
+  /* ---------------- home: 每日一词 ---------------- */
+
+  function dailyQuote() {
+    if (!quotes.length) return null;
+    var d = new Date();
+    var dayNum = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+    return quotes[((dayNum % quotes.length) + quotes.length) % quotes.length];
+  }
+
+  function dailyQuoteHTML() {
+    var q = dailyQuote();
+    if (!q) {
+      return '<div class="quote-card"><p class="quote-ja">まだ準備中。</p><p class="quote-zh">台词正在整理，先去看看学习和复习吧。</p></div>';
+    }
+    var ja = q.furigana ? ruby(q.furigana) : escapeHtml(q.ja);
+    var src = [];
+    if (q.work) src.push('<span class="work">' + escapeHtml(q.work) + '</span>');
+    if (q.character) src.push(escapeHtml(q.character));
+    if (q.year) src.push(escapeHtml(q.year));
+    var chips = (q.words || []).map(function (id) {
+      var w = wordById(id);
+      if (!w) return '';
+      return '<button class="qword" data-action="goto-word" data-id="' + id + '">' + escapeHtml(w.word) + '</button>';
+    }).join('');
+    return '<div class="quote-card"><p class="quote-ja">' + ja + '</p>' +
+      (q.zh ? '<p class="quote-zh">' + escapeHtml(q.zh) + '</p>' : '') +
+      '<div class="quote-src">' + src.join(' · ') + '</div>' +
+      (chips ? '<div class="quote-words">' + chips + '</div>' : '') +
+      '<div class="quote-speak-row">' + speakBtn(q.ja) + '</div></div>';
+  }
+
+  function renderHome(view) {
+    var plan = activePlan();
+    var learned = countSeen(plan);
+    var due = dueIds().length;
+    var wrong = Object.keys(plan.wrong).length;
+    view.innerHTML =
+      '<section class="panel daily-panel"><div class="panel-head"><h2>每日一词</h2><p>今天抽到的这句台词，先听一句，再决定去哪儿。</p></div>' +
+      dailyQuoteHTML() + '</section>' +
+      '<div class="entry-grid">' +
+      '<button class="entry learn" data-nav="learn"><span class="e-icon">📖</span><strong>学习</strong><em>建计划、学新词</em></button>' +
+      '<button class="entry review" data-nav="review"><span class="e-icon">🔁</span><strong>复习</strong><em>到期词 · 错题本</em></button>' +
+      '<button class="entry search" data-nav="search"><span class="e-icon">🔍</span><strong>查词</strong><em>查词 · 联想记忆</em></button>' +
+      '</div>' +
+      '<p class="home-note">当前计划「' + escapeHtml(plan.name) + '」 · 已学 ' + learned + ' · 待复习 ' + due + ' · 错题 ' + wrong + ' · 词库 ' + vocab.length + '</p>';
   }
 
   /* ---------------- learn ---------------- */
 
-  function pickLearnId() {
-    if (state.learnWord && wordById(state.learnWord)) return state.learnWord;
-    var unseen = vocab.filter(function (w) { return !(state.prog.words[w.id] && state.prog.words[w.id].seen > 0); });
-    var pool = unseen.length ? unseen : vocab;
-    state.learnWord = pool[randInt(pool.length)].id;
+  function planBarHTML(plan) {
+    var todayNew = countTodayNew(plan);
+    var learned = countSeen(plan);
+    var pct = Math.min(100, Math.round(todayNew / Math.max(1, plan.dailyNew) * 100));
+    var options = Object.keys(state.prog.plans).map(function (id) {
+      var p = state.prog.plans[id];
+      return '<option value="' + escapeHtml(id) + '"' + (id === state.prog.activePlan ? ' selected' : '') + '>' + escapeHtml(p.name) + '</option>';
+    }).join('');
+    return '<div class="plan-bar">' +
+      '<div class="plan-row"><label for="plan-select">当前计划</label><select class="plan-select" id="plan-select">' + options + '</select></div>' +
+      '<div class="plan-meta">每天新词 <b>' + plan.dailyNew + '</b> 个 · 今天已学 <b>' + todayNew + '</b> / ' + plan.dailyNew + ' · 计划内已学 ' + learned + '</div>' +
+      '<div class="progress"><span style="width:' + pct + '%"></span></div>' +
+      '<div class="plan-actions"><button class="btn ghost small-btn" data-action="plan-toggle-form">' + (state.planFormOpen ? '收起' : '＋ 新建计划') + '</button></div>' +
+      (state.planFormOpen ?
+        '<div class="plan-form"><input id="plan-name" maxlength="16" placeholder="计划名，比如：慢慢来"><label>每天</label>' +
+        '<input id="plan-daily" type="number" min="3" max="80" value="10"><label>个新词</label>' +
+        '<button class="btn primary small-btn" data-action="plan-create">建好并切过去</button></div>' : '') +
+      '</div>';
+  }
+
+  function pickLearnId(plan) {
+    if (state.learnWord) {
+      var cur = wordById(state.learnWord);
+      if (cur && !(plan.words[cur.id] && plan.words[cur.id].seen > 0)) return cur.id;
+    }
+    var unseen = vocab.filter(function (w) { return !(plan.words[w.id] && plan.words[w.id].seen > 0); });
+    if (!unseen.length) { state.learnWord = null; return null; }
+    state.learnWord = unseen[randInt(unseen.length)].id;
     return state.learnWord;
   }
 
   function renderLearn(view) {
-    var w = wordById(pickLearnId());
-    var footer = '<div class="actions">' +
-      '<button class="btn primary" data-action="learn-good" data-id="' + w.id + '">认识</button>' +
-      '<button class="btn danger" data-action="learn-bad" data-id="' + w.id + '">不认识</button>' +
-      '<button class="btn ghost" data-action="learn-next">换一个</button></div>';
-    view.innerHTML = '<section class="panel">' +
-      '<div class="panel-head"><h2>学习</h2><p>随机抽一个词，会了就点认识，不会的进错题本。</p></div>' +
-      wordCardHTML(w, footer) + '</section>';
+    var plan = activePlan();
+    var todayNew = countTodayNew(plan);
+    var bar = planBarHTML(plan);
+    var body;
+
+    if (todayNew >= plan.dailyNew && !state.extraLearn) {
+      body = '<div class="done-box">' + emptyHTML('🌱', '今天的新词任务完成了', '每天 ' + plan.dailyNew + ' 个，按计划来就好。') +
+        '<div class="actions" style="justify-content:center">' +
+        '<button class="btn primary" data-nav="review">去复习</button>' +
+        '<button class="btn ghost" data-action="learn-more">再多学几个</button></div></div>';
+    } else {
+      var id = pickLearnId(plan);
+      if (!id) {
+        body = emptyHTML('🎉', '这本词库全部见过了', '去复习巩固一下，或者查查台词里的词。');
+      } else {
+        var w = wordById(id);
+        var footer = '<div class="actions">' +
+          '<button class="btn primary" data-action="learn-good" data-id="' + w.id + '">认识</button>' +
+          '<button class="btn danger" data-action="learn-bad" data-id="' + w.id + '">不认识</button>' +
+          '<button class="btn ghost" data-action="learn-next">换一个</button></div>';
+        body = wordCardHTML(w, footer) +
+          '<div class="actions random-toggle-btn"><button class="btn ghost small-btn" data-action="random-toggle">' + (state.showRandom ? '收起随机十个词' : '随机看十个词') + '</button></div>';
+      }
+    }
+
+    var randomHTML = '';
+    if (state.showRandom) {
+      if (!state.randomList.length) state.randomList = shuffleIds(10);
+      var items = state.randomList.map(function (id) { return wordById(id); }).filter(Boolean);
+      randomHTML = '<div class="panel-head" style="margin:20px 0 10px"><h2 style="font-size:17px">随机十个词</h2></div>' +
+        '<div class="actions" style="margin:0 0 12px"><button class="btn ghost small-btn" data-action="random-shuffle">换一组</button></div>' +
+        '<div class="list">' + items.map(function (w) { return itemHTML(w); }).join('') + '</div>';
+    }
+
+    view.innerHTML = backRow('学习') + '<section class="panel">' + bar + body + randomHTML + '</section>';
   }
 
-  /* ---------------- review ---------------- */
+  function shuffleIds(n) {
+    var pool = vocab.map(function (w) { return w.id; });
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = randInt(i + 1);
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    return pool.slice(0, Math.min(n, pool.length));
+  }
+
+  /* ---------------- review (含错题本) ---------------- */
 
   function renderReview(view) {
-    var due = dueIds();
-    if (state.reviewWord && !wordById(state.reviewWord)) { state.reviewWord = null; state.reviewRevealed = false; }
-    if (!state.reviewWord) {
-      if (!due.length) {
-        view.innerHTML = '<section class="panel"><div class="panel-head"><h2>复习</h2><p>到期的词会排在这儿。</p></div>' +
-          emptyHTML('🌿', '今天没有要复习的词', '去学习页认几个新词吧。') + '</section>';
-        return;
-      }
-      state.reviewWord = due[randInt(due.length)];
-      state.reviewRevealed = false;
-    }
-    var w = wordById(state.reviewWord);
-    var footer;
-    if (!state.reviewRevealed) {
-      footer = '<div class="actions"><button class="btn primary" data-action="review-reveal">显示答案</button>' +
-        '<button class="btn ghost" data-action="review-skip">先跳过</button></div>';
-    } else {
-      footer = '<div class="actions">' +
-        '<button class="btn danger" data-action="review-grade" data-q="0">忘记了</button>' +
-        '<button class="btn" data-action="review-grade" data-q="1">想起来了</button>' +
-        '<button class="btn primary" data-action="review-grade" data-q="2">太简单</button></div>';
-    }
+    var plan = activePlan();
+    var sub = '<div class="subtabs">' +
+      '<button class="subtab' + (state.reviewSub === 'due' ? ' active' : '') + '" data-sub="due">复习</button>' +
+      '<button class="subtab' + (state.reviewSub === 'wrong' ? ' active' : '') + '" data-sub="wrong">错题本</button></div>';
     var body;
-    if (state.reviewRevealed) {
-      body = wordCardHTML(w, footer);
+
+    if (state.reviewSub === 'wrong') {
+      var ids = Object.keys(plan.wrong).filter(function (id) { return wordById(id); });
+      if (!ids.length) {
+        body = emptyHTML('📝', '错题本还是空的', '学习时点“不认识”的词会落在这里，复习答对后自动移出。');
+      } else {
+        body = '<p class="result-note">共 ' + ids.length + ' 个词，复习答对会自动移出；也可以手动移出。</p><div class="list">' + ids.map(function (id) {
+          var w = wordById(id);
+          var extra = '<button class="btn ghost small-btn" data-action="wrong-remove" data-id="' + id + '">移出</button>';
+          return itemHTML(w, extra);
+        }).join('') + '</div>';
+      }
     } else {
-      body = '<article class="word-card"><div class="word-top"><div class="word-main">' +
-        '<span class="word">' + escapeHtml(w.word) + '</span>' +
-        '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' + speakBtn(w.word) + '</div>' +
-        '<p style="color:var(--muted);font-size:14px;margin:14px 0 0">先在心里想一想它的意思，再点“显示答案”。</p>' +
-        footer + '</article>';
+      var due = dueIds();
+      if (state.reviewWord && (!wordById(state.reviewWord) || !(plan.words[state.reviewWord] && plan.words[state.reviewWord].seen > 0))) {
+        state.reviewWord = null; state.reviewRevealed = false;
+      }
+      if (!state.reviewWord) {
+        if (!due.length) {
+          body = emptyHTML('🌿', '今天没有要复习的词', '去学习页认几个新词吧。');
+        } else {
+          state.reviewWord = due[randInt(due.length)];
+          state.reviewRevealed = false;
+        }
+      }
+      if (state.reviewWord) {
+        var w = wordById(state.reviewWord);
+        var footer;
+        if (!state.reviewRevealed) {
+          footer = '<div class="actions"><button class="btn primary" data-action="review-reveal">显示答案</button>' +
+            '<button class="btn ghost" data-action="review-skip">先跳过</button></div>';
+        } else {
+          footer = '<div class="actions">' +
+            '<button class="btn danger" data-action="review-grade" data-q="0">忘记了</button>' +
+            '<button class="btn" data-action="review-grade" data-q="1">想起来了</button>' +
+            '<button class="btn primary" data-action="review-grade" data-q="2">太简单</button></div>';
+        }
+        if (state.reviewRevealed) {
+          body = wordCardHTML(w, footer);
+        } else {
+          body = '<article class="word-card"><div class="word-top"><div class="word-main">' +
+            '<span class="word">' + escapeHtml(w.word) + '</span>' +
+            '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' + speakBtn(w.word) + '</div>' +
+            '<p style="color:var(--muted);font-size:14px;margin:14px 0 0">先在心里想一想它的意思，再点“显示答案”。</p>' +
+            footer + '</article>';
+        }
+        body = '<p class="result-note">待复习 ' + due.length + ' 个 · 按自己的感觉点，记得的会把间隔拉长。</p>' + body;
+      }
     }
-    view.innerHTML = '<section class="panel"><div class="panel-head"><h2>复习<span class="count-chip">待复习 ' + due.length + '</span></h2><p>按自己的感觉点：忘了的重新来，记得的拉长间隔。</p></div>' + body + '</section>';
+
+    view.innerHTML = backRow('复习') + '<section class="panel">' + sub + body + '</section>';
   }
 
-  /* ---------------- search ---------------- */
+  /* ---------------- search (含联想记忆) ---------------- */
 
   function matchWord(w, q) {
     if (w.word.toLowerCase().indexOf(q) !== -1) return true;
@@ -317,21 +444,18 @@
     return false;
   }
 
-  function itemHTML(w, extra) {
-    var zh = (w.zh || []).join('；');
-    return '<div class="item"><div class="item-main">' +
-      '<span class="item-word">' + escapeHtml(w.word) + '</span>' +
-      '<span class="item-reading">' + escapeHtml(w.reading) + '</span>' +
-      '<div class="item-zh">' + escapeHtml(zh) + '</div>' +
-      ((w.en && w.en.length) ? '<div class="item-en">' + escapeHtml(w.en.join('; ')) + '</div>' : '') +
-      '</div><div class="item-actions">' + (extra || '') + speakBtn(w.word) + '</div></div>';
-  }
-
   function renderSearch(view) {
-    view.innerHTML = '<section class="panel"><div class="panel-head"><h2>查词</h2><p>汉字、假名、罗马音、中文都行。</p></div>' +
-      '<div class="search-box"><input id="search-input" placeholder="比如：挨拶 / あいさつ / aisatsu / 问候" value="' + escapeHtml(state.searchQuery) + '"></div>' +
-      '<div id="search-results"></div></section>';
-    renderSearchResults();
+    var sub = '<div class="subtabs">' +
+      '<button class="subtab' + (state.searchSub === 'lookup' ? ' active' : '') + '" data-sub="lookup">查词</button>' +
+      '<button class="subtab' + (state.searchSub === 'memory' ? ' active' : '') + '" data-sub="memory">联想记忆</button></div>';
+    var body;
+    if (state.searchSub === 'lookup') {
+      body = '<div class="search-box"><input id="search-input" placeholder="比如：挨拶 / あいさつ / aisatsu / 问候" value="' + escapeHtml(state.searchQuery) + '"></div><div id="search-results"></div>';
+    } else {
+      body = mnemonicHTML();
+    }
+    view.innerHTML = backRow('查词') + '<section class="panel">' + sub + body + '</section>';
+    if (state.searchSub === 'lookup') renderSearchResults();
   }
 
   function renderSearchResults() {
@@ -351,52 +475,16 @@
       html += emptyHTML('🔍', '没找到这个词', '换种写法试试，或者它不在 N3 词库里。');
     } else {
       var shown = list.slice(0, 60);
-      html += '<div class="list">' + shown.map(function (w) { return itemHTML(w); }).join('') + '</div>';
+      html += '<div class="list">' + shown.map(function (w) {
+        var extra = '<button class="btn ghost small-btn" data-action="mnem-open" data-id="' + w.id + '">记</button>';
+        return itemHTML(w, extra);
+      }).join('') + '</div>';
       if (list.length > shown.length) html += '<p class="result-note" style="margin-top:10px">只显示了前 60 个，再写具体点。</p>';
     }
     box.innerHTML = html;
   }
 
-  /* ---------------- random ---------------- */
-
-  function shuffleIds(n) {
-    var pool = vocab.map(function (w) { return w.id; });
-    for (var i = pool.length - 1; i > 0; i--) {
-      var j = randInt(i + 1);
-      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
-    }
-    return pool.slice(0, Math.min(n, pool.length));
-  }
-
-  function renderRandom(view) {
-    if (!state.randomList.length) state.randomList = shuffleIds(10);
-    var items = state.randomList.map(function (id) { return wordById(id); }).filter(Boolean);
-    view.innerHTML = '<section class="panel"><div class="panel-head"><h2>随机一组<span class="count-chip">10 个词</span></h2>' +
-      '<p>每次换一组，当早餐一样随便看看。</p></div>' +
-      '<div class="actions" style="margin:0 0 14px"><button class="btn primary" data-action="random-shuffle">换一组</button></div>' +
-      '<div class="list">' + items.map(function (w) { return itemHTML(w); }).join('') + '</div></section>';
-  }
-
-  /* ---------------- wrong ---------------- */
-
-  function renderWrong(view) {
-    var ids = Object.keys(state.prog.wrong).filter(function (id) { return wordById(id); });
-    var head = '<div class="panel-head"><h2>错题本<span class="count-chip">' + ids.length + ' 个词</span></h2><p>学习时点“不认识”的词会落在这里，复习答对就自动移出。</p></div>';
-    if (!ids.length) {
-      view.innerHTML = '<section class="panel">' + head + emptyHTML('📝', '错题本还是空的', '去学习页点几个“不认识”，它们就会来这儿。') + '</section>';
-      return;
-    }
-    var items = ids.map(function (id) {
-      var w = wordById(id);
-      var extra = '<button class="btn ghost small-btn" data-action="wrong-remove" data-id="' + id + '">移出</button>';
-      return itemHTML(w, extra);
-    });
-    view.innerHTML = '<section class="panel">' + head + '<div class="list">' + items.join('') + '</div></section>';
-  }
-
-  /* ---------------- mnemonic ---------------- */
-
-  function renderMnemonic(view) {
+  function mnemonicHTML() {
     if (!state.mnemWord || !wordById(state.mnemWord)) {
       state.mnemWord = vocab[randInt(vocab.length)].id;
     }
@@ -409,8 +497,7 @@
       return '<div class="note-item"><span class="nw">' + escapeHtml(nw.word) + '</span><span class="item-reading">' + escapeHtml(nw.reading) + '</span>' +
         '<div class="nt">' + escapeHtml(state.prog.notes[id]) + '</div></div>';
     });
-    view.innerHTML = '<section class="panel">' +
-      '<div class="panel-head"><h2>小妙招</h2><p>给难记的词写一句联想、一个小故事，下次看到它就能想起来。</p></div>' +
+    return '<p class="result-note">给难记的词写一句联想、一个小故事，下次看到它就能想起来。</p>' +
       '<div class="mnem-card"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
       '<div><span class="word">' + escapeHtml(w.word) + '</span> <span class="reading">' + escapeHtml(w.reading) + '</span>' +
       '<div class="zh">' + escapeHtml((w.zh || []).join('；')) + '</div></div>' + speakBtn(w.word) + '</div></div>' +
@@ -418,44 +505,32 @@
       '<textarea class="mnem-input" id="mnem-text" placeholder="比如：把这个词想成一个画面，或者编一句自己的小故事……">' + escapeHtml(note) + '</textarea>' +
       '<div class="actions"><button class="btn primary" data-action="mnem-save">保存</button>' +
       '<button class="btn ghost" data-action="mnem-next">换一个词</button></div>' +
-      (noteList.length ? '<div class="panel-head" style="margin:22px 0 10px"><h2 style="font-size:16px">写过的小妙招</h2></div><div class="list">' + noteList.join('') + '</div>' : '') +
-      '</section>';
-  }
-
-  /* ---------------- quotes ---------------- */
-
-  function renderQuotes(view) {
-    var head = '<div class="panel-head"><h2>台词</h2><p>从喜欢的电影、动画里抓一句，词就挂在句子底下。</p></div>';
-    if (!quotes.length) {
-      view.innerHTML = '<section class="panel">' + head + emptyHTML('🎬', '台词正在整理', '宫崎骏、新海诚，还有《情书》《挪威的森林》，查实了出处再放进来。') + '</section>';
-      return;
-    }
-    var html = quotes.map(function (q) {
-      var ja = q.furigana ? ruby(q.furigana) : escapeHtml(q.ja);
-      var src = [];
-      if (q.work) src.push('<span class="work">' + escapeHtml(q.work) + '</span>');
-      if (q.character) src.push(escapeHtml(q.character));
-      if (q.year) src.push(escapeHtml(q.year));
-      var chips = (q.words || []).map(function (id) {
-        var w = wordById(id);
-        if (!w) return '';
-        return '<button class="qword" data-action="goto-word" data-id="' + id + '">' + escapeHtml(w.word) + '</button>';
-      }).join('');
-      return '<div class="quote-card"><p class="quote-ja">' + ja + '</p>' +
-        (q.zh ? '<p class="quote-zh">' + escapeHtml(q.zh) + '</p>' : '') +
-        '<div class="quote-src">' + src.join(' · ') + '</div>' +
-        (chips ? '<div class="quote-words">' + chips + '</div>' : '') + '</div>';
-    }).join('<div style="height:10px"></div>');
-    view.innerHTML = '<section class="panel">' + head + '<div class="list">' + html + '</div></section>';
+      (noteList.length ? '<div class="panel-head" style="margin:22px 0 10px"><h2 style="font-size:16px">写过的小妙招</h2></div><div class="list">' + noteList.join('') + '</div>' : '');
   }
 
   /* ---------------- events ---------------- */
 
   function onViewClick(e) {
+    var navBtn = e.target.closest('[data-nav]');
+    if (navBtn) {
+      state.page = navBtn.dataset.nav;
+      if (state.page === 'learn') state.planFormOpen = false;
+      render();
+      return;
+    }
+    var subBtn = e.target.closest('[data-sub]');
+    if (subBtn) {
+      if (state.page === 'review') state.reviewSub = subBtn.dataset.sub;
+      else if (state.page === 'search') state.searchSub = subBtn.dataset.sub;
+      render();
+      return;
+    }
     var btn = e.target.closest('[data-action]');
     if (!btn) return;
     var action = btn.dataset.action;
+
     if (action === 'speak') { speak(btn.dataset.text || ''); return; }
+
     if (action === 'learn-good' || action === 'learn-bad') {
       var id = btn.dataset.id;
       var good = action === 'learn-good';
@@ -466,6 +541,47 @@
       return;
     }
     if (action === 'learn-next') { state.learnWord = null; render(); return; }
+    if (action === 'learn-more') { state.extraLearn = true; render(); return; }
+
+    if (action === 'plan-toggle-form') {
+      state.planFormOpen = !state.planFormOpen;
+      render();
+      return;
+    }
+    if (action === 'plan-create') {
+      var nameEl = $('#plan-name');
+      var dailyEl = $('#plan-daily');
+      var name = nameEl ? nameEl.value.trim() : '';
+      var daily = dailyEl ? parseInt(dailyEl.value, 10) : 10;
+      if (!name) { toast('给计划起个名字'); return; }
+      if (!(daily >= 3 && daily <= 80)) { toast('每天的新词数填 3–80'); return; }
+      var pid = 'p' + Date.now().toString(36);
+      state.prog.plans[pid] = newPlan(pid, name, daily);
+      state.prog.activePlan = pid;
+      saveProg();
+      state.planFormOpen = false;
+      state.extraLearn = false;
+      state.learnWord = null;
+      state.reviewWord = null;
+      state.reviewRevealed = false;
+      state.randomList = [];
+      state.showRandom = false;
+      toast('建好了，已切到「' + name + '」');
+      render();
+      return;
+    }
+
+    if (action === 'random-toggle') {
+      state.showRandom = !state.showRandom;
+      render();
+      return;
+    }
+    if (action === 'random-shuffle') {
+      state.randomList = shuffleIds(10);
+      render();
+      return;
+    }
+
     if (action === 'review-reveal') { state.reviewRevealed = true; render(); return; }
     if (action === 'review-skip') { state.reviewWord = null; state.reviewRevealed = false; render(); return; }
     if (action === 'review-grade') {
@@ -477,15 +593,17 @@
       render();
       return;
     }
-    if (action === 'random-shuffle') {
-      state.randomList = shuffleIds(10);
+    if (action === 'wrong-remove') {
+      delete activePlan().wrong[btn.dataset.id];
+      saveProg();
+      toast('移出错题本了');
       render();
       return;
     }
-    if (action === 'wrong-remove') {
-      delete state.prog.wrong[btn.dataset.id];
-      saveProg();
-      toast('移出错题本了');
+
+    if (action === 'mnem-open') {
+      state.mnemWord = btn.dataset.id;
+      state.searchSub = 'memory';
       render();
       return;
     }
@@ -500,15 +618,32 @@
       return;
     }
     if (action === 'mnem-next') { state.mnemWord = null; render(); return; }
+
     if (action === 'goto-word') {
       var gw = wordById(btn.dataset.id);
       if (!gw) return;
-      state.tab = 'search';
+      state.page = 'search';
+      state.searchSub = 'lookup';
       state.searchQuery = gw.word;
       render();
       var inp = $('#search-input');
       if (inp) { inp.value = gw.word; inp.focus(); }
       return;
+    }
+  }
+
+  function onViewChange(e) {
+    if (e.target && e.target.id === 'plan-select') {
+      state.prog.activePlan = e.target.value;
+      saveProg();
+      state.learnWord = null;
+      state.reviewWord = null;
+      state.reviewRevealed = false;
+      state.randomList = [];
+      state.showRandom = false;
+      state.extraLearn = false;
+      toast('已切到「' + activePlan().name + '」');
+      render();
     }
   }
 
@@ -547,7 +682,7 @@
   function enterApp(u) {
     state.user = u;
     state.prog = progressFields(loadJSON('forsyc.prog.' + u, null));
-    state.tab = 'learn';
+    state.page = 'home';
     $('#login-screen').classList.add('hidden');
     $('#app').classList.remove('hidden');
     $('#hello').textContent = '你好，' + u;
@@ -571,8 +706,8 @@
   }
 
   function init() {
-    renderTabs();
     $('#view').addEventListener('click', onViewClick);
+    $('#view').addEventListener('change', onViewChange);
     $('#view').addEventListener('input', onViewInput);
     initAuth();
 
@@ -582,9 +717,7 @@
 
     var loadVocab = fetch('data/vocab-n3.json').then(function (r) { return r.json(); }).then(function (data) {
       vocab = Array.isArray(data) ? data : [];
-    }).catch(function () {
-      vocab = [];
-    });
+    }).catch(function () { vocab = []; });
     var loadQuotes = fetch('data/quotes.json').then(function (r) { return r.json(); }).then(function (data) {
       quotes = Array.isArray(data) ? data : [];
     }).catch(function () { quotes = []; });
