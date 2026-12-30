@@ -34,7 +34,8 @@
     showRandom: false,
     planFormOpen: false,
     extraLearn: false,
-    quoteIndex: null
+    quoteIndex: null,
+    favSub: 'quotes'
   };
 
   function $(sel) { return document.querySelector(sel); }
@@ -103,6 +104,9 @@
       delete p.wrong;
     }
     if (!p.notes) p.notes = {};
+    if (!p.likes || typeof p.likes !== 'object') p.likes = {};
+    if (!p.likes.quotes || typeof p.likes.quotes !== 'object') p.likes.quotes = {};
+    if (!p.likes.words || typeof p.likes.words !== 'object') p.likes.words = {};
     var ids = Object.keys(p.plans);
     if (!ids.length) {
       p.plans = { p0: newPlan('p0', '我的 N3 计划', 10) };
@@ -190,6 +194,30 @@
   function speakBtn(text) {
     return '<button class="btn icon" data-action="speak" data-text="' + escapeHtml(text) + '" aria-label="朗读" title="朗读">🔊</button>';
   }
+  function likeQuoteBtn(q) {
+    var liked = !!(state.prog.likes.quotes[q.id]);
+    return '<button class="btn icon like-btn' + (liked ? ' liked' : '') + '" data-action="like-quote" data-id="' + escapeHtml(q.id) + '" title="' + (liked ? '取消喜欢' : '喜欢这句') + '" aria-label="喜欢">' + (liked ? '♥' : '♡') + '</button>';
+  }
+  function likeWordBtn(w) {
+    var liked = !!(state.prog.likes.words[w.id]);
+    return '<button class="btn icon like-btn' + (liked ? ' liked' : '') + '" data-action="like-word" data-id="' + escapeHtml(w.id) + '" title="' + (liked ? '取消收藏' : '收藏这个词') + '" aria-label="收藏">' + (liked ? '♥' : '♡') + '</button>';
+  }
+  function quoteById(id) {
+    for (var i = 0; i < quotes.length; i++) if (quotes[i].id === id) return quotes[i];
+    return null;
+  }
+  function toggleLikeQuote(id) {
+    var L = state.prog.likes.quotes;
+    if (L[id]) { delete L[id]; toast('取消喜欢了'); }
+    else { L[id] = Date.now(); toast('收进喜欢了'); }
+    saveProg();
+  }
+  function toggleLikeWord(id) {
+    var L = state.prog.likes.words;
+    if (L[id]) { delete L[id]; toast('取消收藏了'); }
+    else { L[id] = Date.now(); toast('收进喜欢了'); }
+    saveProg();
+  }
   function posHTML(w) {
     var pos = w.pos || [];
     var out = '';
@@ -211,7 +239,8 @@
     var en = (w.en || []).join('; ');
     return '<article class="word-card">' +
       '<div class="word-top"><div class="word-main"><span class="word">' + escapeHtml(w.word) + '</span>' +
-      '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' + speakBtn(w.word) + '</div>' +
+      '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' +
+      '<div class="top-btns">' + likeWordBtn(w) + speakBtn(w.word) + '</div></div>' +
       '<div class="meanings"><span class="zh">' + escapeHtml(zh) + '</span>' +
       (en ? '<span class="en">' + escapeHtml(en) + '</span>' : '') + '</div>' +
       posHTML(w) + examplesHTML(w) + (footer || '') + '</article>';
@@ -223,7 +252,7 @@
       '<span class="item-reading">' + escapeHtml(w.reading) + '</span>' +
       '<div class="item-zh">' + escapeHtml(zh) + '</div>' +
       ((w.en && w.en.length) ? '<div class="item-en">' + escapeHtml(w.en.join('; ')) + '</div>' : '') +
-      '</div><div class="item-actions">' + (extra || '') + speakBtn(w.word) + '</div></div>';
+      '</div><div class="item-actions">' + likeWordBtn(w) + (extra || '') + speakBtn(w.word) + '</div></div>';
   }
 
   /* ---------------- router ---------------- */
@@ -238,6 +267,7 @@
     else if (state.page === 'learn') renderLearn(view);
     else if (state.page === 'review') renderReview(view);
     else if (state.page === 'search') renderSearch(view);
+    else if (state.page === 'favorites') renderFavorites(view);
   }
 
   function backRow(title) {
@@ -280,6 +310,7 @@
       '<div class="quote-nav-btns">' +
       '<button class="btn ghost small-btn" data-action="quote-prev">‹ 上一句</button>' +
       '<button class="btn ghost small-btn" data-action="quote-random">随机</button>' +
+      likeQuoteBtn(q) +
       speakBtn(q.ja) +
       '<button class="btn primary small-btn" data-action="quote-next">下一句 ›</button>' +
       '</div></div></div>';
@@ -290,6 +321,8 @@
     var learned = countSeen(plan);
     var due = dueIds().length;
     var wrong = Object.keys(plan.wrong).length;
+    var likedQ = Object.keys(state.prog.likes.quotes).length;
+    var likedW = Object.keys(state.prog.likes.words).length;
     view.innerHTML =
       '<section class="panel daily-panel"><div class="panel-head"><h2>每日一词</h2><p>今天抽到的这句台词，先听一句，再决定去哪儿。</p></div>' +
       dailyQuoteHTML() + '</section>' +
@@ -298,6 +331,7 @@
       '<button class="entry review" data-nav="review"><span class="e-icon">🔁</span><strong>复习</strong><em>到期词 · 错题本</em></button>' +
       '<button class="entry search" data-nav="search"><span class="e-icon">🔍</span><strong>查词</strong><em>查词 · 联想记忆</em></button>' +
       '</div>' +
+      '<button class="fav-entry" data-nav="favorites"><span class="fav-title">♡ 喜欢与收藏</span><span class="fav-meta">台词 ' + likedQ + ' · 词语 ' + likedW + '</span></button>' +
       '<p class="home-note">当前计划「' + escapeHtml(plan.name) + '」 · 已学 ' + learned + ' · 待复习 ' + due + ' · 错题 ' + wrong + ' · 词库 ' + vocab.length + '</p>';
   }
 
@@ -434,7 +468,8 @@
         } else {
           body = '<article class="word-card"><div class="word-top"><div class="word-main">' +
             '<span class="word">' + escapeHtml(w.word) + '</span>' +
-            '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' + speakBtn(w.word) + '</div>' +
+            '<span class="reading">' + escapeHtml(w.reading) + '</span></div>' +
+            '<div class="top-btns">' + likeWordBtn(w) + speakBtn(w.word) + '</div></div>' +
             '<p style="color:var(--muted);font-size:14px;margin:14px 0 0">先在心里想一想它的意思，再点“显示答案”。</p>' +
             footer + '</article>';
         }
@@ -524,6 +559,47 @@
 
   /* ---------------- events ---------------- */
 
+  function renderFavorites(view) {
+    var L = state.prog.likes;
+    var qIds = Object.keys(L.quotes).filter(function (id) { return quoteById(id); }).sort(function (a, b) { return (L.quotes[b] || 0) - (L.quotes[a] || 0); });
+    var wIds = Object.keys(L.words).filter(function (id) { return wordById(id); }).sort(function (a, b) { return (L.words[b] || 0) - (L.words[a] || 0); });
+    var sub = '<div class="subtabs">' +
+      '<button class="subtab' + (state.favSub === 'quotes' ? ' active' : '') + '" data-sub="quotes">喜欢的台词</button>' +
+      '<button class="subtab' + (state.favSub === 'words' ? ' active' : '') + '" data-sub="words">收藏的词语</button></div>';
+    var body;
+    if (state.favSub === 'quotes') {
+      if (!qIds.length) {
+        body = emptyHTML('♡', '还没有喜欢的台词', '在首页刷到喜欢的句子，点一下心形就收在这儿。');
+      } else {
+        body = '<p class="result-note">共 ' + qIds.length + ' 句。点一下红心可以取消喜欢。</p><div class="list">' + qIds.map(function (id) {
+          var q = quoteById(id);
+          var ja = q.furigana ? ruby(q.furigana) : escapeHtml(q.ja);
+          var src = [];
+          if (q.work) src.push('<span class="work">' + escapeHtml(q.work) + '</span>');
+          if (q.character) src.push(escapeHtml(q.character));
+          var chips = (q.words || []).map(function (wid) {
+            var w = wordById(wid);
+            if (!w) return '';
+            return '<button class="qword" data-action="goto-word" data-id="' + wid + '">' + escapeHtml(w.word) + '</button>';
+          }).join('');
+          return '<div class="quote-card"><p class="quote-ja">' + ja + '</p>' +
+            (q.zh ? '<p class="quote-zh">' + escapeHtml(q.zh) + '</p>' : '') +
+            '<div class="quote-src">' + src.join(' · ') + '</div>' +
+            (chips ? '<div class="quote-words">' + chips + '</div>' : '') +
+            '<div class="quote-actions">' + likeQuoteBtn(q) + speakBtn(q.ja) + '</div></div>';
+        }).join('') + '</div>';
+      }
+    } else {
+      if (!wIds.length) {
+        body = emptyHTML('♡', '还没有收藏的词语', '在学习、复习、查词里看到想留着的词，点一下心形就收在这儿。');
+      } else {
+        body = '<p class="result-note">共 ' + wIds.length + ' 个词。点一下红心可以取消收藏。</p><div class="list">' +
+          wIds.map(function (id) { return itemHTML(wordById(id)); }).join('') + '</div>';
+      }
+    }
+    view.innerHTML = backRow('喜欢与收藏') + '<section class="panel">' + sub + body + '</section>';
+  }
+
   function onViewClick(e) {
     var navBtn = e.target.closest('[data-nav]');
     if (navBtn) {
@@ -536,6 +612,7 @@
     if (subBtn) {
       if (state.page === 'review') state.reviewSub = subBtn.dataset.sub;
       else if (state.page === 'search') state.searchSub = subBtn.dataset.sub;
+      else if (state.page === 'favorites') state.favSub = subBtn.dataset.sub;
       render();
       return;
     }
@@ -544,6 +621,9 @@
     var action = btn.dataset.action;
 
     if (action === 'speak') { speak(btn.dataset.text || ''); return; }
+
+    if (action === 'like-quote') { toggleLikeQuote(btn.dataset.id); render(); return; }
+    if (action === 'like-word') { toggleLikeWord(btn.dataset.id); render(); return; }
 
     if (action === 'quote-next') {
       if (quotes.length) { state.quoteIndex = (state.quoteIndex + 1) % quotes.length; render(); }
